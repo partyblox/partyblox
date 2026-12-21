@@ -286,14 +286,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
 /* ── responsivo ── */
 @media(hover:hover){.btn:hover,.tb-btn:hover,.hc-btn:hover,.cbtn:hover,.r-btn:hover,.game-card:hover,.folder-tile:hover,.movie-row:hover{border-color:var(--acc)}.c-tab:hover{color:var(--ink)}}
-@media(max-width:900px) and (orientation:portrait){
+@media(max-width:600px),(max-width:900px) and (orientation:portrait){
   .main{flex-direction:column}
   .video-side{flex:0 0 auto;width:100%}
   .video-wrapper{flex:none;height:min(56.25vw,38dvh)}
   .chat-side{flex:1;width:100%!important;max-width:none;min-width:0;border-top:1px solid var(--line)}
   .divider,.chat-hint{display:none}
 }
-@media(max-width:900px) and (orientation:landscape){.chat-side{width:min(42vw,320px)!important;min-width:200px}.chat-hint{display:none}}
+@media(min-width:601px) and (max-width:900px) and (orientation:landscape){.chat-side{width:min(42vw,320px)!important;min-width:200px}.chat-hint{display:none}}
 @media(max-width:600px){
   .topbar{flex-wrap:wrap;padding-bottom:6px}.topbar-right{width:100%}.tb-btn{flex:1;padding:7px 4px;font-size:12px}
   .room-chip{max-width:55vw}.time{min-width:66px;font-size:12px}.vol-slider{display:none}.swatches{grid-template-columns:repeat(4,1fr)}
@@ -302,6 +302,27 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 @media(max-width:380px){.row{flex-direction:column}.nick-color-grid{grid-template-columns:repeat(6,1fr)}}
 @media(max-height:560px){.tk-head{padding:16px 22px 12px}.tk-body{padding:14px 22px}.logo{font-size:34px}.tagline{display:none}input[type=text],input[type=password],input[type=number]{padding:8px 12px;margin-bottom:8px}.online{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ── controles compactos ── */
+.host-controls{padding:5px 8px;gap:5px}
+.hc-btn{padding:4px 9px;font-size:12px;border-radius:7px}
+.player-controls{padding:6px 10px}
+.progress{margin-bottom:7px}
+.ctrl-row{gap:4px}.ctrl-l,.ctrl-r,.vol-wrap{gap:4px}
+.cbtn{width:30px;height:30px;font-size:13px}
+.cbtn.play{width:34px;height:34px;font-size:15px}
+.cbtn.pip{min-width:0;padding:0 9px;font-size:11px}
+.chat-in .emo-btn{width:34px;height:34px}
+.chat-in #sendBtn{width:36px;height:36px}
+@media(max-width:600px){.time{min-width:0;font-size:11px}.chat-in{gap:4px;padding-left:6px;padding-right:6px}}
+.cmsg .text,#chatText{unicode-bidi:plaintext;text-align:left}
+
+/* ── teclado aberto: sobra espaço para o chat e a caixa de texto ── */
+#app.kb .topbar,#app.kb .host-controls,#app.kb .player-controls,#app.kb .yt-inline-input,#app.kb .chat-tabs{display:none!important}
+#app.kb .chat-in{padding-bottom:6px}
+#app.kb .chat-side{min-height:0;height:auto!important}
+@media(max-width:900px){#app.kb .video-wrapper{flex:none;height:min(56.25vw,calc(var(--vvh) * .34))}#app.kb .video-side{flex:0 0 auto}}
+@media(max-height:500px) and (orientation:landscape){#app.kb .video-side,#app.kb .divider{display:none}#app.kb .chat-side{width:100%!important}}
 </style>
 </head>
 <body>
@@ -1549,20 +1570,24 @@ window.addEventListener('beforeunload',()=>{ intentionalDisconnect=true; });
 updateProgress(); loadNickColor(); initThemeUI();
 
 const appEl = document.getElementById('app');
+let baseH = 0, baseW = 0;
 function handleVisualViewport() {
-  if (!window.visualViewport || !appEl) return;
   const vv = window.visualViewport;
-  const keyboardOpen = (window.innerHeight - vv.height) > 100;
-  if (keyboardOpen) {
-    appEl.style.height = vv.height + 'px';
-    appEl.style.top = vv.offsetTop + 'px';
-    appEl.style.bottom = 'auto';
-  } else {
-    appEl.style.height = '';
-    appEl.style.top = '';
-    appEl.style.bottom = '';
-  }
+  if (!vv || !appEl) return;
+  // maior altura já vista nesta largura (alguns navegadores encolhem o innerHeight junto com o teclado)
+  if (window.innerWidth !== baseW) { baseW = window.innerWidth; baseH = 0; }
+  baseH = Math.max(baseH, window.innerHeight);
+  const keyboardOpen = (baseH - vv.height) > 100;
+  appEl.classList.toggle('kb', keyboardOpen && document.activeElement === $('chatText'));
+  appEl.style.setProperty('--vvh', vv.height + 'px');
+  appEl.style.height = keyboardOpen ? vv.height + 'px' : '';
+  appEl.style.top = keyboardOpen ? vv.offsetTop + 'px' : '';
+  appEl.style.bottom = keyboardOpen ? 'auto' : '';
+  if (keyboardOpen) { const m = $('chatMsgs'); m.scrollTop = m.scrollHeight; }
 }
+['focusin','focusout'].forEach(ev => document.addEventListener(ev, () => setTimeout(handleVisualViewport, 250)));
+// tocar em enviar/emoji não fecha o teclado
+$('sendBtn').addEventListener('pointerdown', e => e.preventDefault());
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', handleVisualViewport);
   window.visualViewport.addEventListener('scroll', handleVisualViewport);
