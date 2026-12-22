@@ -858,7 +858,7 @@ function connectRoom(creator){
         ws=null; wsReady=false; firstRoomJoin=true; if(m.roomId) $('inRoom').value=m.roomId; try{ $('inPass').value=''; $('inPass').focus(); }catch(_){} return;
       }
       if(m.kind==='roomState'){
-        if(!appEntered){ appEntered = true; const n = $('roomNotice'); if(n) n.className='room-notice'; $('landing').classList.remove('active'); $('app').classList.add('active'); }
+        if(!appEntered){ appEntered = true; const n = $('roomNotice'); if(n) n.className='room-notice'; $('landing').classList.remove('active'); $('app').classList.add('active'); addChatMsg('Sistema','Aviso: para segurança e moderação, mensagens públicas podem ser acompanhadas ao vivo e dados técnicos da conexão (IP, país quando disponível e navegador) podem ser consultados pelo operador do servidor. Essas informações são exibidas em tempo real, sem histórico armazenado.',true); }
         roomLimit = m.maxUsers || 0;
         playerCount = Number(m.playerCount || 1);
         const showLimit = (roomLimit > 0);
@@ -1695,5 +1695,346 @@ setInterval(()=>{
 },800);
 })();
 </script>
+
+<script>
+/* ===== Painel administrativo privado do PartyBlox =====
+   Atalho: Ctrl + Alt + Shift + A | Móvel: ?pbadmin=1
+   Nenhum botão ou aviso é acrescentado à tela inicial.
+*/
+(()=>{
+  if(window.__partyBloxAdminInstalled)return;
+  window.__partyBloxAdminInstalled=true;
+
+  const style=document.createElement('style');
+  style.textContent=`
+  #pbAdminOverlay{position:fixed;inset:0;z-index:2147483000;display:none;align-items:stretch;justify-content:center;background:rgba(5,7,12,.94);backdrop-filter:blur(12px);color:var(--ink,#f3f0ea);font:14px var(--f-ui,system-ui);overflow:auto}
+  #pbAdminOverlay *{box-sizing:border-box}
+  #pbAdminPanel{width:min(1440px,100%);min-height:100%;padding:clamp(12px,2vw,28px);margin:auto}
+  .pba-auth{max-width:430px;margin:8vh auto;background:var(--surface,#161a24);border:1px solid var(--line,#2a303e);border-radius:18px;padding:24px;box-shadow:0 30px 90px #0009}
+  .pba-title{font:800 24px var(--f-disp,system-ui);letter-spacing:-.03em;margin-bottom:6px}
+  .pba-sub{color:var(--ink2,#b9bcc7);margin-bottom:18px}
+  .pba-field{display:block;width:100%;padding:12px 13px;border-radius:10px;border:1px solid var(--line2,#3a4254);background:var(--bg,#10131b);color:var(--ink,#fff);margin:7px 0 13px;font:inherit}
+  .pba-label{display:block;color:var(--ink2,#b9bcc7);font-size:12px;font-weight:700;margin-top:10px}
+  .pba-btn{padding:9px 13px;border-radius:9px;border:1px solid var(--line2,#3a4254);background:var(--surface2,#1e2330);color:var(--ink,#fff);font-weight:700;cursor:pointer}
+  .pba-btn.primary{background:var(--acc,#f2b84b);border-color:transparent;color:var(--acc-ink,#1b1505)}
+  .pba-btn.danger{border-color:#a94444;color:#ff9c9c}
+  .pba-btn:disabled{opacity:.45;cursor:not-allowed}
+  .pba-error{color:#ff9999;min-height:20px;margin:7px 0;font-size:13px}
+  .pba-head{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+  .pba-head-left{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .pba-brand{font:800 25px var(--f-disp,system-ui);letter-spacing:-.04em}
+  .pba-status{font-size:12px;color:var(--ink2,#b9bcc7)}
+  .pba-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+  .pba-stat{padding:14px;background:var(--surface,#161a24);border:1px solid var(--line,#2a303e);border-radius:12px}
+  .pba-stat b{display:block;font:800 25px var(--f-disp,system-ui);margin-top:4px}
+  .pba-stat span{color:var(--ink2,#b9bcc7);font-size:12px}
+  .pba-rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .pba-room{min-width:0;background:var(--surface,#161a24);border:1px solid var(--line,#2a303e);border-radius:14px;overflow:hidden}
+  .pba-room-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:14px;border-bottom:1px solid var(--line,#2a303e)}
+  .pba-room-name{font:800 18px var(--f-disp,system-ui);overflow-wrap:anywhere}
+  .pba-meta{color:var(--ink2,#b9bcc7);font-size:12px;margin-top:4px}
+  .pba-room-actions{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line,#2a303e)}
+  .pba-room-actions .pba-btn{font-size:11px;padding:7px 9px}
+  .pba-section{padding:12px 14px;border-bottom:1px solid var(--line,#2a303e)}
+  .pba-section:last-child{border-bottom:0}
+  .pba-section-title{font-size:12px;font-weight:800;color:var(--ink2,#b9bcc7);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+  .pba-media{font-size:13px;overflow-wrap:anywhere}
+  .pba-player{padding:9px 0;border-top:1px solid var(--line,#2a303e)}
+  .pba-player:first-of-type{border-top:0}
+  .pba-player-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .pba-player-name{font-weight:800;overflow-wrap:anywhere}
+  .pba-player-info{color:var(--ink2,#b9bcc7);font-size:11px;line-height:1.55;margin-top:4px;overflow-wrap:anywhere}
+  .pba-player .pba-btn{font-size:11px;padding:6px 8px}
+  .pba-chat{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+  .pba-chat-line{font-size:12px;padding:7px 8px;background:var(--bg,#10131b);border-radius:8px;overflow-wrap:anywhere}
+  .pba-chat-line b{color:var(--acc-text,var(--acc,#f2b84b))}
+  .pba-chat-time{color:var(--ink3,#8b909d);font-size:10px;margin-left:6px}
+  .pba-empty{color:var(--ink3,#8b909d);font-size:12px;padding:8px 0}
+  .pba-notice-row{display:flex;gap:6px;margin-top:8px}
+  .pba-notice-row input,.pba-limit-input{min-width:0;flex:1;padding:8px 9px;border-radius:8px;border:1px solid var(--line2,#3a4254);background:var(--bg,#10131b);color:var(--ink,#fff)}
+  .pba-footer{color:var(--ink3,#8b909d);font-size:11px;margin:16px 2px}
+  .pba-password-box{display:none;padding:14px;margin:12px 0;background:var(--surface,#161a24);border:1px solid var(--line,#2a303e);border-radius:12px}
+  .pba-password-box.open{display:block}
+  @media(max-width:850px){.pba-rooms{grid-template-columns:1fr}}
+  @media(max-width:520px){.pba-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.pba-stat{padding:10px 8px}.pba-stat b{font-size:21px}.pba-stat span{font-size:10px}.pba-head{align-items:flex-start}.pba-head .pba-btn{font-size:11px;padding:8px}}
+  `;
+  document.head.appendChild(style);
+
+  const overlay=document.createElement('div');
+  overlay.id='pbAdminOverlay';
+  overlay.innerHTML='<div id="pbAdminPanel"></div>';
+  document.body.appendChild(overlay);
+  const panel=overlay.querySelector('#pbAdminPanel');
+
+  let token='';
+  let adminSocket=null;
+  let refreshTimer=null;
+  let reconnectTimer=null;
+  let snapshot=null;
+  let chatByRoom=new Map();
+  let reconnecting=false;
+
+  const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const dateTime=value=>{try{return new Date(Number(value)||Date.now()).toLocaleString('pt-BR')}catch(_){return '—'}};
+  const fmtDuration=value=>{let s=Math.max(0,Number(value)||0);const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return h?`${h}h ${m}m`:`${m}m ${sec}s`};
+  const apiBase=()=>{try{return BACKEND_URL}catch(_){return location.origin}};
+  async function api(path,body,authToken){
+    const headers={'Content-Type':'application/json'};
+    if(authToken)headers.Authorization='Bearer '+authToken;
+    const response=await fetch(apiBase()+path,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',headers,body:JSON.stringify(body||{})});
+    let data={};try{data=await response.json()}catch(_){}
+    if(!response.ok)throw new Error(data.error||`Erro HTTP ${response.status}`);
+    return data;
+  }
+
+  function showAuth(message){
+    stopAdminSocket();
+    panel.innerHTML=`
+      <div class="pba-auth">
+        <div class="pba-title">PartyBlox · Administração</div>
+        <div class="pba-sub" id="pbaAuthSubtitle">Acesso privado ao painel do servidor.</div>
+        <form id="pbaAuthForm">
+          <label class="pba-label" for="pbaPassword">Senha administrativa</label>
+          <input class="pba-field" id="pbaPassword" type="password" minlength="12" maxlength="128" required autocomplete="current-password" placeholder="Digite sua senha">
+          <div id="pbaConfirmWrap" style="display:none">
+            <label class="pba-label" for="pbaPasswordConfirm">Confirme a senha</label>
+            <input class="pba-field" id="pbaPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Digite novamente">
+          </div>
+          <div class="pba-error" id="pbaAuthError">${esc(message||'')}</div>
+          <button class="pba-btn primary" id="pbaAuthSubmit" type="submit" style="width:100%">Entrar</button>
+        </form>
+        <button class="pba-btn" id="pbaAuthClose" style="width:100%;margin-top:10px">Fechar</button>
+      </div>`;
+    const form=panel.querySelector('#pbaAuthForm');
+    const submit=panel.querySelector('#pbaAuthSubmit');
+    submit.disabled=true;
+    const confirmWrap=panel.querySelector('#pbaConfirmWrap');
+    const confirm=panel.querySelector('#pbaPasswordConfirm');
+    const error=panel.querySelector('#pbaAuthError');
+    let setup=false;
+
+    fetch(apiBase()+'/api/admin/info',{cache:'no-store'}).then(r=>r.json()).then(info=>{
+      setup=!info.configured;
+      panel.querySelector('#pbaAuthSubtitle').textContent=setup
+        ?'Crie sua senha inicial. Use pelo menos 12 caracteres.'
+        :'Entre com sua senha administrativa.';
+      confirmWrap.style.display=setup?'block':'none';
+      submit.textContent=setup?'Criar senha e entrar':'Entrar';
+      submit.disabled=false;
+      panel.querySelector('#pbaPassword').autocomplete=setup?'new-password':'current-password';
+    }).catch(()=>{error.textContent='Não foi possível alcançar o servidor. Verifique o tunnel.json e o túnel.';});
+
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();error.textContent='';
+      const password=panel.querySelector('#pbaPassword').value;
+      if(setup&&password!==confirm.value){error.textContent='As senhas não conferem.';return;}
+      submit.disabled=true;submit.textContent='Aguarde…';
+      try{
+        const data=await api(setup?'/api/admin/setup':'/api/admin/login',{password});
+        token=data.token||'';chatByRoom=new Map();connectAdminSocket();
+      }catch(err){error.textContent=err.message||'Falha no acesso.';}
+      finally{submit.disabled=false;submit.textContent=setup?'Criar senha e entrar':'Entrar';}
+    });
+    panel.querySelector('#pbaAuthClose').onclick=closePanel;
+  }
+
+  function stopAdminSocket(){
+    clearInterval(refreshTimer);refreshTimer=null;
+    clearTimeout(reconnectTimer);reconnectTimer=null;
+    reconnecting=false;
+    if(adminSocket){const old=adminSocket;adminSocket=null;old.onclose=null;try{old.close(1000,'admin panel closed')}catch(_){}}
+  }
+  function connectAdminSocket(){
+    if(!token||adminSocket)return;
+    let url='';
+    try{url=wsUrl()}catch(_){}
+    if(!url){showAuth('Endereço do servidor não encontrado. Confira o tunnel.json.');return;}
+    try{
+      const socket=new WebSocket(url);adminSocket=socket;
+      socket.onopen=()=>{if(adminSocket!==socket)return;socket.send(JSON.stringify({kind:'adminAuth',token}))};
+      socket.onmessage=event=>{
+        let msg;try{msg=JSON.parse(event.data)}catch(_){return;}
+        if(msg.kind==='adminAuthRejected'){token='';showAuth(msg.message||'Sessão expirada. Entre novamente.');return;}
+        if(msg.kind==='adminReady'||msg.kind==='adminSnapshot'){
+          snapshot=msg.snapshot||snapshot;
+          renderDashboard();
+          if(!refreshTimer)refreshTimer=setInterval(()=>{if(adminSocket&&adminSocket.readyState===WebSocket.OPEN)adminSocket.send(JSON.stringify({kind:'adminRefresh'}))},2500);
+        }else if(msg.kind==='adminChat'){
+          const id=String(msg.roomId||'');
+          const rows=chatByRoom.get(id)||[];
+          rows.push(msg.message||{});
+          if(rows.length>70)rows.splice(0,rows.length-70);
+          chatByRoom.set(id,rows);
+          renderDashboard();
+        }else if(msg.kind==='adminActionResult'){
+          const note=panel.querySelector('#pbaAdminStatus');
+          if(note)note.textContent=msg.message|| (msg.ok?'Concluído.':'Falha na ação.');
+          if(msg.ok&&adminSocket&&adminSocket.readyState===WebSocket.OPEN)adminSocket.send(JSON.stringify({kind:'adminRefresh'}));
+        }
+      };
+      socket.onerror=()=>{const note=panel.querySelector('#pbaAdminStatus');if(note)note.textContent='Conexão administrativa instável.'};
+      socket.onclose=()=>{
+        if(adminSocket===socket)adminSocket=null;
+        clearInterval(refreshTimer);refreshTimer=null;
+        if(token&&overlay.style.display==='flex'&&!reconnecting){
+          reconnecting=true;
+          reconnectTimer=setTimeout(()=>{reconnecting=false;connectAdminSocket()},1800);
+        }
+      };
+    }catch(_){showAuth('Não foi possível abrir a conexão administrativa.');}
+  }
+
+  function sendAction(action,roomId,extra){
+    if(!adminSocket||adminSocket.readyState!==WebSocket.OPEN){const n=panel.querySelector('#pbaAdminStatus');if(n)n.textContent='Painel desconectado.';return;}
+    adminSocket.send(JSON.stringify({kind:'adminAction',action,roomId,requestId:Math.random().toString(36).slice(2),...(extra||{})}));
+  }
+
+  function renderDashboard(){
+    if(!snapshot)return;
+    const rooms=Array.isArray(snapshot.rooms)?snapshot.rooms:[];
+    const cards=rooms.map(room=>{
+      const rid=String(room.id||'');
+      const media=room.media||{};
+      let mediaTitle=media.type==='clear'?'Nenhuma mídia tocando':(media.name|| (media.videoId?'YouTube · '+media.videoId:media.type));
+      if(media.type==='screen')mediaTitle='Compartilhamento de tela ativo';
+      if(media.type==='youtube'&&!media.name)mediaTitle='YouTube · '+(media.videoId||'vídeo');
+      const mediaDetails=[media.paused===true?'Pausado':media.paused===false?'Reproduzindo':'',Number.isFinite(Number(media.time))&&media.time!==null?`posição ${Math.floor(Number(media.time))}s`:'' ].filter(Boolean).join(' · ');
+      const players=(room.players||[]).map(player=>{
+        const flags=[player.founder?'Criador':null,player.host?'Host':null].filter(Boolean).join(' · ');
+        return `<div class="pba-player">
+          <div class="pba-player-top"><div class="pba-player-name">${esc(player.name)} ${flags?`<span class="pba-meta">· ${esc(flags)}</span>`:''}</div>
+          <button class="pba-btn danger" data-action="kick" data-room="${esc(rid)}" data-pid="${esc(player.id)}">Remover</button></div>
+          <div class="pba-player-info">IP: <b>${esc(player.ip||'—')}</b> · País (Cloudflare): <b>${esc(player.country||'não informado')}</b><br>
+          Conectado: ${esc(fmtDuration(player.connectedSeconds))} · Desde ${esc(dateTime(player.connectedAt))}<br>
+          ID: ${esc(player.id||'—')}
+          <details><summary>Navegador e origem</summary>${esc(player.userAgent||'—')}<br>Origem: ${esc(player.origin||'—')}</details></div>
+        </div>`;
+      }).join('');
+      const chat=(chatByRoom.get(rid)||[]).map(m=>{
+        const mediaText=m.media?(m.media.name||m.media.url||'anexo'):'';
+        return `<div class="pba-chat-line"><b>${esc(m.name||'Player')}</b><span class="pba-chat-time">${esc(new Date(Number(m.timestamp)||Date.now()).toLocaleTimeString('pt-BR'))}</span><div>${esc(m.text||'')}${mediaText?`<div class="pba-meta">Anexo: ${esc(mediaText)}</div>`:''}</div></div>`;
+      }).join('');
+      const lockButton=room.locked
+        ?`<button class="pba-btn" data-action="unlockRoom" data-room="${esc(rid)}">Liberar entradas</button>`
+        :`<button class="pba-btn" data-action="lockRoom" data-room="${esc(rid)}">Bloquear entradas</button>`;
+      const mediaInfo=mediaDetails?`<div class="pba-meta">${esc(mediaDetails)}</div>`:'';
+      return `<article class="pba-room">
+        <div class="pba-room-head"><div><div class="pba-room-name">${esc(rid)}</div>
+        <div class="pba-meta">${Number(room.playerCount)||0}/${Number(room.maxUsers)||0} players · ${room.protected?'com senha':'sem senha'} · ${room.locked?'bloqueada':'ativa'}</div></div></div>
+        <div class="pba-room-actions">
+          ${lockButton}
+          <button class="pba-btn" data-action="clearMedia" data-room="${esc(rid)}">Limpar mídia</button>
+          <button class="pba-btn danger" data-action="closeRoom" data-room="${esc(rid)}">Encerrar sala</button>
+        </div>
+        <div class="pba-section"><div class="pba-section-title">Limite de participantes</div>
+          <div class="pba-notice-row"><input class="pba-limit-input" type="number" min="1" max="10000" step="1" value="${Number(room.maxUsers)||50}" data-limit-input="${esc(rid)}"><button class="pba-btn" data-action="setLimit" data-room="${esc(rid)}">Salvar limite</button></div>
+        </div>
+        <section class="pba-section"><div class="pba-section-title">O que está tocando</div><div class="pba-media">${esc(mediaTitle)}</div>${mediaInfo}${media.url?`<div class="pba-meta">Endereço: ${esc(media.url)}</div>`:''}</section>
+        <section class="pba-section"><div class="pba-section-title">Participantes (${(room.players||[]).length})</div>${players||'<div class="pba-empty">Nenhum participante.</div>'}</section>
+        <section class="pba-section"><div class="pba-section-title">Chat público ao vivo</div><div class="pba-chat">${chat||'<div class="pba-empty">Aguardando novas mensagens públicas nesta sala. Não há histórico salvo.</div>'}</div>
+          <div class="pba-notice-row"><input data-notice-input="${esc(rid)}" maxlength="300" placeholder="Aviso para esta sala"><button class="pba-btn" data-action="notice" data-room="${esc(rid)}">Enviar</button></div>
+        </section>
+      </article>`;
+    }).join('');
+
+    panel.innerHTML=`
+      <div class="pba-head"><div class="pba-head-left"><div class="pba-brand">PartyBlox</div><div><div style="font-weight:800">Administração</div><div class="pba-status" id="pbaAdminStatus">Conectado ao servidor · atualização ao vivo</div></div></div>
+      <div class="pba-head-left"><button class="pba-btn" data-action="passwordBox">Trocar senha</button><button class="pba-btn" data-action="refresh">Atualizar</button><button class="pba-btn" data-action="logout">Sair</button><button class="pba-btn danger" data-action="closePanel">Fechar painel</button></div></div>
+      <div class="pba-grid">
+        <div class="pba-stat"><span>Salas ativas</span><b>${Number(snapshot.roomsCount)||0}</b></div>
+        <div class="pba-stat"><span>Players em salas</span><b>${Number(snapshot.playersCount)||0}</b></div>
+        <div class="pba-stat"><span>IPs online*</span><b>${Number(snapshot.online)||0}</b></div>
+      </div>
+      <div class="pba-password-box" id="pbaPasswordBox"><div style="font-weight:800;margin-bottom:8px">Alterar senha administrativa</div>
+        <form id="pbaChangePassword">
+          <label class="pba-label">Senha atual</label><input class="pba-field" id="pbaCurrentPassword" type="password" autocomplete="current-password" required>
+          <label class="pba-label">Nova senha (mínimo 12 caracteres)</label><input class="pba-field" id="pbaNewPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+          <label class="pba-label">Confirmar nova senha</label><input class="pba-field" id="pbaNewPassword2" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+          <div class="pba-error" id="pbaPasswordError"></div><button class="pba-btn primary" type="submit">Salvar nova senha</button>
+        </form>
+      </div>
+      <div class="pba-rooms">${cards||'<div class="pba-room"><section class="pba-section"><div class="pba-empty">Nenhuma sala ativa neste momento.</div></section></div>'}</div>
+      <div class="pba-footer">* O contador de IPs é aproximado e considera a janela de presença do servidor. O país, quando fornecido pelo Cloudflare, é apenas indicativo; não revela cidade nem localização exata. IP, navegador e participantes são mantidos somente em memória enquanto conectados. O painel recebe apenas mensagens públicas novas; mensagens privadas não são copiadas e não existe histórico de chat salvo. Servidor ativo há ${esc(fmtDuration(snapshot.uptime))}.</div>
+    `;
+
+    panel.querySelectorAll('[data-action]').forEach(button=>{
+      button.addEventListener('click',()=>{
+        const action=button.dataset.action,roomId=button.dataset.room||'';
+        if(action==='closePanel'){closePanel();return;}
+        if(action==='logout'){logout();return;}
+        if(action==='passwordBox'){panel.querySelector('#pbaPasswordBox').classList.toggle('open');return;}
+        if(action==='refresh'){if(adminSocket&&adminSocket.readyState===WebSocket.OPEN)adminSocket.send(JSON.stringify({kind:'adminRefresh'}));return;}
+        if(action==='closeRoom'&&!confirm(`Encerrar a sala "${roomId}" e desconectar todos os participantes?`))return;
+        if(action==='kick'&&!confirm('Remover este participante da sala?'))return;
+        if(action==='setLimit'){
+          const input=panel.querySelector(`[data-limit-input="${CSS.escape(roomId)}"]`);
+          sendAction('setLimit',roomId,{maxUsers:input?Number(input.value):0});
+          return;
+        }
+        if(action==='notice'){
+          const input=panel.querySelector(`[data-notice-input="${CSS.escape(roomId)}"]`);
+          sendAction('notice',roomId,{text:input?input.value:''});
+          if(input)input.value='';
+          return;
+        }
+        if(['kick','clearMedia','closeRoom','lockRoom','unlockRoom'].includes(action)){
+          sendAction(action,roomId,{targetId:button.dataset.pid||''});
+        }
+      });
+    });
+
+    const changeForm=panel.querySelector('#pbaChangePassword');
+    if(changeForm)changeForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const error=panel.querySelector('#pbaPasswordError');
+      const currentPassword=panel.querySelector('#pbaCurrentPassword').value;
+      const newPassword=panel.querySelector('#pbaNewPassword').value;
+      const newPassword2=panel.querySelector('#pbaNewPassword2').value;
+      if(newPassword!==newPassword2){error.textContent='As novas senhas não conferem.';return;}
+      try{
+        await api('/api/admin/password',{currentPassword,newPassword},token);
+        token='';stopAdminSocket();chatByRoom.clear();
+        showAuth('Senha alterada. Entre novamente com a nova senha.');
+      }catch(err){error.textContent=err.message;}
+    });
+
+    const chatContainers=panel.querySelectorAll('.pba-chat');
+    chatContainers.forEach(el=>el.scrollTop=el.scrollHeight);
+  }
+
+  async function logout(){
+    const oldToken=token;token='';stopAdminSocket();chatByRoom.clear();snapshot=null;
+    try{await api('/api/admin/logout',{},oldToken)}catch(_){}
+    showAuth('Você saiu do painel.');
+  }
+  function closePanel(){
+    overlay.style.display='none';
+    stopAdminSocket();
+    chatByRoom.clear();
+    snapshot=null;
+    panel.innerHTML='';
+  }
+  async function openAdmin(){
+    overlay.style.display='flex';
+    if(token){connectAdminSocket();if(snapshot)renderDashboard();else panel.innerHTML='<div class="pba-auth"><div class="pba-title">Conectando…</div><div class="pba-sub">Abrindo o painel administrativo.</div></div>';}
+    else showAuth('');
+  }
+
+  document.addEventListener('keydown',event=>{
+    if(event.ctrlKey&&event.altKey&&event.shiftKey&&String(event.key).toLowerCase()==='a'){
+      event.preventDefault();openAdmin();
+    }
+  },true);
+  window.PartyBloxAdminOpen=openAdmin;
+
+  const initialUrl=new URL(location.href);
+  if(initialUrl.searchParams.get('pbadmin')==='1'){
+    initialUrl.searchParams.delete('pbadmin');
+    history.replaceState({},'',initialUrl.pathname+(initialUrl.search||'')+(initialUrl.hash||''));
+    setTimeout(openAdmin,120);
+  }
+})();
+</script>
+
 </body>
 </html>
