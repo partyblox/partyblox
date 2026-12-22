@@ -1,0 +1,54 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Gestão</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#10131b;color:#f3f0ea;font:14px/1.45 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}
+button,input{font:inherit;border-radius:8px;border:1px solid #3a4254;background:#1e2330;color:inherit;padding:8px 12px;margin:3px}button{cursor:pointer}.on{background:#f2b84b;color:#1b1505}.bad{color:#ff7070}
+.row{border-bottom:1px solid #2a303e;padding:10px 0;overflow-wrap:anywhere}small{color:#b9bcc7;display:block}h2{font-size:18px;margin:18px 0 6px}
+#log{max-height:45vh;overflow:auto;background:#161a24;padding:8px;border-radius:8px}#tv iframe,#tv video,#tv img{width:100%;max-height:50vh;aspect-ratio:16/9;border:0}a{color:#f2b84b}
+</style><main id="m"></main>
+<script>
+const M=document.getElementById('m'),B=location.pathname.replace(/\/$/,'');let tab='Salas',sala=null,timer,mk='';
+// Tudo entra como texto (nunca innerHTML): nomes e mensagens vêm de estranhos
+function el(tag,txt,p,fn){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(fn)e.onclick=fn;if(p)p.append(e);return e}
+async function api(u,body){const r=await fetch(B+u,{method:body?'POST':'GET',headers:{'x-adm':'1','content-type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok){if(r.status===401&&u!=='/login'&&u!=='/action')start();throw Error(j.error)}return j}
+const act=async(o,q)=>{if(q&&!confirm(q))return;try{await api('/action',o);if(o.type==='logout')return start();draw()}catch(e){alert(e.message)}};
+const hora=t=>t?new Date(t).toLocaleString('pt-BR'):'';
+const midia=m=>!m||m.type==='clear'?'nada tocando':m.type==='youtube'?'YouTube '+m.videoId:m.type==='screen'?'tela compartilhada':m.type+': '+(m.name||m.url||'');
+function input(ph,type,p){const i=el('input',null,p);i.placeholder=ph;i.type=type||'text';return i}
+async function start(){clearTimeout(timer);const{setup}=await api('/state0');M.textContent='';el('h2',setup?'Crie a senha':'Entrar',M);
+ const c=setup&&input('Código do console',0,M),p=input('Senha (mín. 12)','password',M),msg=el('small','',M);
+ const go=async()=>{try{await api('/login',{code:c&&c.value.trim(),password:p.value});draw()}catch(e){msg.textContent=e.message}};el('button','Entrar',M,go);p.onkeydown=e=>e.key==='Enter'&&go()}
+function player(p,row,id){el('b',p.nome+(p.dono?' (dono)':p.host?' (host)':''),row);el('small',`IP ${p.ip} | ${p.local||'localizando'} | desde ${hora(p.desde)}`,row);el('small',p.ua,row);
+ el('button','Remover',row,()=>act({type:'kick',room:id,pid:p.pid},'Remover '+p.nome+'?'));el('button','Banir IP',row,()=>{const t=prompt('Motivo do bloqueio de '+p.ip);if(t!==null)act({type:'ban',ip:p.ip,text:t})}).className='bad'}
+const linha=(m,p)=>{const d=el('div',null,p);d.className='row';el('small',hora(m.t)+(m.sala?' | '+m.sala:'')+(m.para?' | privada para '+m.para:''),d);el('span',m.nome+': '+m.texto,d);if(m.midia&&/^(https?:|\/)/.test(m.midia)){const a=el('a',' abrir anexo',d);a.href=m.midia;a.target='_blank';a.rel='noreferrer'}};
+function baixar(n,o){const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)]));a.download=n+'.json';a.click()}
+function tv(box,m){const k=JSON.stringify([m.type,m.url,m.videoId]);if(k===mk)return;mk=k;box.textContent='';
+ const s=Math.floor((m.time||m.currentTime||0)+(m.paused===false?(Date.now()-m.updatedAt)/1000:0));
+ if(m.type==='youtube'){const f=el('iframe',null,box);f.src=`https://www.youtube.com/embed/${encodeURIComponent(m.videoId)}?start=${s}&autoplay=1&mute=1`;f.allow='autoplay'}
+ else if(['video','audio','image'].includes(m.type)&&/^https?:/.test(m.url)){const v=el(m.type==='image'?'img':m.type,null,box);v.src=m.url;v.controls=true;v.muted=true;v.onloadedmetadata=()=>v.currentTime=s}
+ else el('small',midia(m),box)}
+let shell='';
+async function draw(){clearTimeout(timer);try{
+ if(sala){const r=await api('/room?id='+encodeURIComponent(sala));
+  if(shell!==sala){shell=sala;mk='';M.textContent='';el('button','Voltar',M,()=>{sala=null;shell='';draw()});el('h2','Sala '+sala+' (você está invisível)',M);el('div',null,M).id='tv';
+   el('button','Ressincronizar',M,()=>{mk='';draw()});el('button','Avisar sala',M,()=>{const t=prompt('Aviso para a sala');if(t)act({type:'announce',room:r.id,text:t})});el('button','Baixar chat',M,async()=>baixar('chat-'+r.id,await api('/room?id='+encodeURIComponent(r.id))));
+   el('button','Encerrar sala',M,()=>act({type:'close',room:r.id},'Encerrar a sala?')).className='bad';el('div',null,M).id='log';el('div',null,M).id='ps'}
+  tv(document.getElementById('tv'),r.midia);const L=document.getElementById('log'),fim=L.scrollTop+L.clientHeight>=L.scrollHeight-20;L.textContent='';r.log.forEach(m=>linha(m,L));if(!r.log.length)el('small','Sem mensagens ainda.',L);if(fim)L.scrollTop=L.scrollHeight;
+  const P=document.getElementById('ps');P.textContent='';r.players.forEach(p=>{const d=el('div',null,P);d.className='row';player(p,d,r.id)})}
+ else{const d=await api('/data');const typing=tab==='Ajustes'&&shell==='A';if(!typing){shell=tab==='Ajustes'?'A':'';M.textContent='';
+  const nav=el('nav',null,M);['Salas','Alertas','Histórico','Acessos','Ajustes'].forEach(n=>{el('button',n+(n==='Alertas'&&d.alerts.length?` (${d.alerts.length})`:''),nav,()=>{tab=n;shell='';draw()}).className=n===tab?'on':''});
+  const row=()=>{const x=el('div',null,M);x.className='row';return x};
+  if(tab==='Salas'){const s=d.stats;el('small',`${d.rooms.length} salas | ${d.rooms.reduce((n,r)=>n+r.players.length,0)} players | ${s.online} online no site | pico ${s.peakPlayers} players, ${s.peakRooms} salas | ${s.joins} entradas | ativo há ${(s.uptime/3600).toFixed(1)} h | ${Math.round(s.mem/1048576)} MB`,M);
+   d.rooms.forEach(r=>{const x=row();el('b',`${r.id} (${r.players.length}/${r.max})${r.senha?' com senha':''}`,x);el('small',midia(r.midia)+(r.tela?' | compartilhando tela':''),x);el('small',r.ultima?`Chat: ${r.ultima.nome}: ${r.ultima.texto}`:'Chat vazio',x);el('small',r.players.map(p=>`${p.nome} (${p.local||p.ip})`).join('; '),x);el('button','Entrar invisível',x,()=>{sala=r.id;draw()})});if(!d.rooms.length)el('h2','Nenhuma sala aberta agora.',M)}
+  if(tab==='Alertas'){d.alerts.forEach(a=>linha(a,M));if(!d.alerts.length)el('small','Nenhum alerta. Cadastre palavras em Ajustes.',M)}
+  if(tab==='Histórico')d.history.forEach((h,i)=>{const x=row();el('span',`${h.sala} | encerrada ${hora(h.fim)} | ${h.n} mensagens`,x);el('button','Baixar chat',x,async()=>baixar('chat-'+h.sala,await api('/history?i='+i)))});
+  if(tab==='Acessos'){const l=await api('/acessos');el('button','Baixar registro',M,()=>baixar('acessos',l));l.forEach(a=>{const x=row();el('span',`${a.nome} ${a.ev} em ${a.sala}`,x);el('small',`${hora(a.t)} | ${a.ip} | ${a.local||'?'}`,x)})}
+  if(tab==='Ajustes'){el('button',d.maintenance?'Liberar criação de salas':'Pausar criação de salas',M,()=>{shell='';act({type:'maintenance'})});el('button','Aviso geral',M,()=>{const t=prompt('Aviso para todas as salas');if(t)act({type:'announce',text:t})});
+   el('h2','Palavras de alerta (separe por vírgula)',M);const w=input('',0,M);w.value=d.words.join(', ');el('button','Salvar palavras',M,()=>act({type:'words',text:w.value}));
+   el('h2','Trocar senha',M);const a=input('Senha atual','password',M),n=input('Nova senha','password',M);el('button','Trocar senha',M,()=>act({type:'password',current:a.value,next:n.value}));
+   el('h2','IPs bloqueados',M);Object.entries(d.bans).forEach(([ip,b])=>{const x=row();el('span',`${ip} ${b.motivo}`,x);el('button','Desbloquear',x,()=>{shell='';act({type:'unban',ip})})});
+   el('h2','Ações no painel',M);d.audit.forEach(a=>el('small',`${hora(a.t)} | ${a.ip} | ${a.acao}`,M));el('button','Sair',M,()=>{shell='';act({type:'logout'})})}
+ }}
+ if(tab==='Salas'||tab==='Alertas'||sala)timer=setTimeout(draw,4000)
+}catch(e){if(sala){alert(e.message);sala=null;shell='';draw()}}}
+api('/data').then(draw,start);
+</script>
