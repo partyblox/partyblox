@@ -1594,5 +1594,106 @@ if (window.visualViewport) {
   handleVisualViewport();
 }
 </script>
+<style>
+.yt-hub{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.yt-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.yt-bar button,.yt-bar select{background:transparent;color:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:600 12px inherit;cursor:pointer}
+.yt-bar select option{color:#000}
+.yt-bar button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.yt-list{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
+.yt-card{flex:0 0 148px;scroll-snap-align:start;background:none;border:0;border-bottom:3px solid transparent;color:inherit;text-align:left;cursor:pointer;padding:0 0 4px;font-size:11px;line-height:1.35}
+.yt-card img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.yt-card span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-card.on{border-color:var(--acc)}
+#youtubeOverlay.shorts #youtubePlayer{inset:0 auto;left:50%;transform:translateX(-50%);height:100%;aspect-ratio:9/16;max-width:100%}
+</style>
+<script>
+(()=>{
+const hub=document.createElement('div');hub.className='yt-hub';
+hub.innerHTML=`<div class="yt-bar"><button data-t="videos" aria-pressed="true">YouTube</button><button data-t="shorts" aria-pressed="false">Shorts</button><button data-a="prev">Voltar</button><button data-a="next">Próximo</button><button data-a="auto" aria-pressed="true">Rolar sozinho</button><select aria-label="País">${[['BR','Brasil'],['PT','Portugal'],['US','Estados Unidos'],['AR','Argentina'],['MX','México'],['ES','Espanha'],['JP','Japão']].map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div><div class="yt-list" aria-live="polite"></div>`;
+$('ytInlineInput').appendChild(hub);
+const list=hub.querySelector('.yt-list'),sel=hub.querySelector('select');
+const guess=(navigator.language||'').split('-')[1];
+sel.value=[...sel.options].some(o=>o.value===guess)?guess:'BR';
+let tab='videos',auto=true,shortsMode=false,ended='';
+const data={videos:{items:[],i:-1},shorts:{items:[],i:-1}};
+
+async function open(t){
+  tab=t;hub.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
+  const d=data[t];
+  if(!d.items.length){
+    list.textContent='Carregando os mais populares…';
+    try{const r=await fetch(`/api/youtube?type=${t}&region=${sel.value}`),j=await r.json();if(!r.ok)throw new Error(j.error);d.items=j.items;}
+    catch(e){list.textContent='Não deu para carregar: '+e.message;return false;}
+    if(t!==tab)return false;
+  }
+  draw();return true;
+}
+function draw(){
+  const d=data[tab];list.textContent=d.items.length?'':'Nenhum vídeo encontrado para este país.';
+  d.items.forEach((v,i)=>{const b=document.createElement('button');b.className='yt-card'+(i===d.i?' on':'');b.title=v.title+' • '+v.channel;
+    const img=new Image();img.src=v.thumb;img.alt='';img.loading='lazy';const s=document.createElement('span');s.textContent=v.title;
+    b.append(img,s);b.onclick=()=>play(i);list.appendChild(b);});
+  list.querySelector('.on')?.scrollIntoView({block:'nearest',inline:'center'});
+}
+function play(i){
+  const d=data[tab],v=d.items[i];if(!v||!isHost)return;
+  d.i=i;shortsMode=tab==='shorts';ytSuppressStateSend=true;loadYouTube(v.id,true,0);
+  lastServerMediaState={type:'youtube',videoId:v.id,paused:false,time:0,updatedAt:Date.now()};
+  wsSend({kind:'media',state:{...lastServerMediaState}});
+  setTimeout(()=>{ytSuppressStateSend=false;},2000);draw();
+}
+function step(n){const d=data[tab];if(d.items.length)play((d.i+n+d.items.length)%d.items.length);}
+async function start(t){if(await open(t)&&data[t].i<0)play(0);}
+
+hub.onclick=e=>{const b=e.target.closest('.yt-bar button');if(!b)return;
+  if(b.dataset.t)start(b.dataset.t);
+  else if(b.dataset.a==='auto'){auto=!auto;b.setAttribute('aria-pressed',auto);}
+  else step(b.dataset.a==='next'?1:-1);};
+sel.onchange=()=>{data.videos={items:[],i:-1};data.shorts={items:[],i:-1};open(tab);};
+$('ytBtn').addEventListener('click',async()=>{
+  if(!isHost||!$('ytInlineInput').classList.contains('show'))return;
+  const idle=!ytVideoId;if(await open('videos')&&idle)play(0);});
+document.addEventListener('keydown',e=>{
+  if(!isHost||mediaType!=='youtube'||!e.shiftKey||e.target.closest('input,textarea,[contenteditable]'))return;
+  if(e.key==='N'){e.preventDefault();step(1);} if(e.key==='P'){e.preventDefault();step(-1);}});
+
+// Mantém o formato Shorts sincronizado com a sala
+const send=wsSend;wsSend=m=>{if(m.state?.type==='youtube')m.state.shorts=shortsMode;return send(m);};
+const apply=applyMediaState;applyMediaState=function(s,...r){if(s?.type==='youtube')shortsMode=!!s.shorts;return apply.call(this,s,...r);};
+const fromLink=loadFromInlineInput;
+$('ytUrlInput').addEventListener('keydown',()=>{shortsMode=$('ytUrlInput').value.includes('/shorts/');},true);
+$('ytLoadBtn').addEventListener('click',()=>{shortsMode=$('ytUrlInput').value.includes('/shorts/');},true);
+
+// PiP: espelha o vídeo numa janela flutuante sem mexer no player da sala
+const pipBtnState=updatePipButton;
+updatePipButton=()=>{pipBtnState();if(mediaType==='youtube'&&ytVideoId){$('pipBtn').disabled=false;$('pipBtn').title='Abrir PiP';}};
+let wasMuted=false;
+toggleDocumentPip=async()=>{
+  if(docPipWindow){docPipWindow.close();return;}
+  if(!('documentPictureInPicture' in window))return toast('PiP do YouTube só funciona no Chrome ou Edge do computador.');
+  try{
+    const w=await documentPictureInPicture.requestWindow(shortsMode?{width:320,height:570}:{width:640,height:360});
+    docPipWindow=w;wasMuted=youtubePlayer.isMuted();
+    w.document.body.style.margin='0';
+    const f=w.document.createElement('iframe');f.src=location.origin+'/yt-pip';f.allow='autoplay; encrypted-media; fullscreen';f.style.cssText='width:100vw;height:100vh;border:0';
+    w.document.body.appendChild(f);
+    const t=setInterval(()=>{try{f.contentWindow.mirror?.(ytVideoId,getYTTime(),youtubePlayer.getPlayerState()===1);youtubePlayer.mute();}catch(_){}},700);
+    w.addEventListener('pagehide',()=>{clearInterval(t);docPipWindow=null;if(!wasMuted)youtubePlayer.unMute();updatePipButton();});
+    updatePipButton();
+  }catch(_){docPipWindow=null;toast('Falha ao abrir o PiP.');}
+};
+
+setInterval(()=>{
+  $('youtubeOverlay').classList.toggle('shorts',shortsMode&&mediaType==='youtube');
+  if(mediaType!=='youtube'||!ytVideoId)return;
+  if($('pipBtn').disabled)updatePipButton();
+  let s;try{s=youtubePlayer.getPlayerState();}catch(_){return;}
+  if(s!==0){ended='';return;}
+  const d=data[shortsMode?'shorts':'videos'];
+  if(auto&&isHost&&ended!==ytVideoId&&d.items[d.i]?.id===ytVideoId){ended=ytVideoId;tab=shortsMode?'shorts':'videos';step(1);}
+},800);
+})();
+</script>
 </body>
 </html>
