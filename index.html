@@ -858,7 +858,7 @@ function connectRoom(creator){
         ws=null; wsReady=false; firstRoomJoin=true; if(m.roomId) $('inRoom').value=m.roomId; try{ $('inPass').value=''; $('inPass').focus(); }catch(_){} return;
       }
       if(m.kind==='roomState'){
-        if(!appEntered){ appEntered = true; const n = $('roomNotice'); if(n) n.className='room-notice'; $('landing').classList.remove('active'); $('app').classList.add('active'); addChatMsg('Sistema','Aviso: para segurança e moderação, mensagens públicas podem ser acompanhadas ao vivo e dados técnicos da conexão (IP, país quando disponível e navegador) podem ser consultados pelo operador do servidor. Essas informações são exibidas em tempo real, sem histórico armazenado.',true); }
+        if(!appEntered){ appEntered = true; const n = $('roomNotice'); if(n) n.className='room-notice'; $('landing').classList.remove('active'); $('app').classList.add('active'); addChatMsg('Sistema','🎉 Aproveite o PartyBlox! Use o site com responsabilidade, respeite os outros participantes, divirta-se e curta bons momentos com a galera! 🥳',true); }
         roomLimit = m.maxUsers || 0;
         playerCount = Number(m.playerCount || 1);
         const showLimit = (roomLimit > 0);
