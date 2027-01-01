@@ -11,25 +11,26 @@ button.on{background:var(--a);color:#1b1505}input{flex:1;min-width:180px;border-
 .bar{justify-content:flex-start}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .c{position:relative;display:flex}.c>button:first-child{flex:1;border-radius:14px;min-height:82px;text-align:left;font-weight:600}
 .c small{display:block;color:var(--m);font-weight:400}.c>.x{position:absolute;top:4px;right:4px;padding:1px 8px}
+ #cats{flex-wrap:nowrap;overflow-x:auto}#cats button{white-space:nowrap}
+#grid h2{grid-column:1/-1;font:600 18px 'Bricolage Grotesque',sans-serif;margin-top:12px}
+.rail{grid-column:1/-1;display:flex;gap:10px;overflow-x:auto;padding:3px}.rail .c{flex:0 0 170px}
+.c>button:first-child{min-height:108px;border:0;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(160deg,hsl(var(--h) 55% 38%),hsl(var(--h) 60% 18%))}
+.c small{color:#fffc}summary{cursor:pointer;color:var(--m);margin-bottom:10px}header input{max-width:320px}
 :focus-visible{outline:2px solid var(--a);outline-offset:2px}
 </style></head><body>
-<header><h1>PartyBlox TV</h1><a href="./">Voltar às salas</a></header>
-<video id="v" controls playsinline></video><div id="st" role="status">Escolha um canal.</div>
-<div class="bar"><input id="url" placeholder="Link da sua lista IPTV (.m3u) ou canal (.m3u8)"><button id="add">Adicionar</button><label class="file">Abrir arquivo .m3u<input id="file" type="file" accept=".m3u,.m3u8" hidden></label></div>
-<div class="bar"><input id="q" placeholder="Buscar canal"></div><div class="bar" id="cats"></div><div id="grid"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
+<header><h1>PartyBlox TV</h1><input id="q" placeholder="Buscar canal" aria-label="Buscar canal"></header>
+<div id="st" role="status">Escolha um canal.</div>
+<details><summary>Adicionar minha lista IPTV</summary><div class="bar"><input id="url" placeholder="Link da sua lista IPTV (.m3u) ou canal (.m3u8)"><button id="add">Adicionar</button><label class="file">Abrir arquivo .m3u<input id="file" type="file" accept=".m3u,.m3u8" hidden></label></div></details>
+<div class="bar" id="cats"></div><div id="grid"></div>
 <script>
-const $=id=>document.getElementById(id),v=$('v');const sala=new URLSearchParams(location.search).has('sala');let base=[],mine=[],cat='Todos',hls,limit=200;
+if(!new URLSearchParams(location.search).has('sala')||parent===window)location.replace('./');
+const $=id=>document.getElementById(id);const sala=new URLSearchParams(location.search).has('sala');let base=[],mine=[],cat='Todos',limit=200;
 try{mine=JSON.parse(localStorage.pbtv||'[]')}catch(e){}
 const save=()=>{try{localStorage.pbtv=JSON.stringify(mine)}catch(e){$('st').textContent='Lista grande demais para salvar; vale só até fechar a página.'}};
 function play(c){
  if(c.site)return open(c.site,'_blank','noopener');
  if(sala)return parent.postMessage({tv:{url:c.url,nome:c.nome}},location.origin);
- if(hls){hls.destroy();hls=null}
- const fail=()=>$('st').textContent=c.nome+' não abriu: fora do ar, bloqueado no navegador ou link http.';
- $('st').textContent='Abrindo '+c.nome+'…';v.onplaying=()=>$('st').textContent=c.nome;v.onerror=fail;
- if(window.Hls&&Hls.isSupported()){hls=new Hls();hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)fail()});hls.loadSource(c.url);hls.attachMedia(v)}else v.src=c.url;
- v.play().catch(()=>{});scrollTo(0,0)}
+}
 function parse(t){const out=[];let m;for(let l of t.split(/\r?\n/)){l=l.trim();
  if(l.startsWith('#EXTINF'))m={nome:l.slice(l.lastIndexOf(',')+1),cat:(l.match(/group-title="([^"]*)"/)||[])[1]||'Minha lista'};
  else if(/^https?:/.test(l)){out.push({...(m||{nome:'Canal',cat:'Minha lista'}),url:l,meu:1});m=null}}return out}
@@ -38,8 +39,11 @@ function render(){
  if(!cats.includes(cat))cat='Todos';
  $('cats').replaceChildren(...cats.map(n=>{const b=document.createElement('button');b.textContent=n;b.className=n===cat?'on':'';b.onclick=()=>{cat=n;limit=200;render()};return b}));
  const list=all.filter(c=>(cat==='Todos'||c.cat===cat)&&c.nome.toLowerCase().includes(q));
- $('grid').replaceChildren(...list.slice(0,limit).map(c=>{const d=document.createElement('div');d.className='c';const b=document.createElement('button');b.textContent=c.nome;const s=document.createElement('small');s.textContent=c.site?'Abre o site oficial':c.cat;b.append(s);b.onclick=()=>play(c);d.append(b);
-  if(c.meu){const x=document.createElement('button');x.className='x';x.textContent='✕';x.title='Remover';x.onclick=()=>{mine.splice(mine.indexOf(c),1);save();render()};d.append(x)}return d}));
+ const card=c=>{const d=document.createElement('div');d.className='c';d.style.setProperty('--h',[...c.nome].reduce((n,x)=>(n*31+x.charCodeAt(0))%360,7));const b=document.createElement('button');b.textContent=c.nome;const s=document.createElement('small');s.textContent=c.site?'Abre o site oficial':c.cat;b.append(s);b.onclick=()=>play(c);d.append(b);
+  if(c.meu){const x=document.createElement('button');x.className='x';x.textContent='✕';x.title='Remover';x.onclick=()=>{mine.splice(mine.indexOf(c),1);save();render()};d.append(x)}return d};
+ const shown=list.slice(0,limit);
+ if(cat==='Todos'&&!q)$('grid').replaceChildren(...[...new Set(shown.map(c=>c.cat))].flatMap(n=>{const h=document.createElement('h2');h.textContent=n;const r=document.createElement('div');r.className='rail';r.append(...shown.filter(c=>c.cat===n).map(card));return [h,r]}));
+ else $('grid').replaceChildren(...shown.map(card));
  if(list.length>limit){const b=document.createElement('button');b.textContent='Mostrar mais';b.onclick=()=>{limit+=200;render()};$('grid').append(b)}}
 function importar(t,u){const n=t.includes('#EXT-X-')?[{nome:'Meu canal',cat:'Minha lista',url:u,meu:1}]:parse(t);if(!n.length)return $('st').textContent='Nenhum canal encontrado.';mine.push(...n);save();render();$('st').textContent=n.length+' canal(is) adicionado(s).'}
 $('add').onclick=async()=>{const u=$('url').value.trim();if(!/^https?:/.test(u))return $('st').textContent='Cole um link que comece com http.';
@@ -48,6 +52,5 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(f)importar(await f.tex
 $('q').oninput=render;
 $('st').textContent='Testando os canais…';
 fetch('tunnel.json?t='+Date.now()).then(r=>r.ok?r.json():{}).catch(()=>({})).then(t=>{const h=String(t.url||'').replace(/^(https?|wss?):\/\//i,'').replace(/\/+$/,'');return fetch((h?'https://'+h:'')+'/api/tv/canais')}).then(r=>r.json()).then(d=>{base=d;render();$('st').textContent='Escolha um canal.'}).catch(()=>$('st').textContent='Não foi possível carregar os canais. Confira se o servidor está rodando.');
-if(sala){v.style.display='none';document.querySelector('header a').hidden=true}
 render();
 </script></body></html>

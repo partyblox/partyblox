@@ -351,7 +351,6 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         <button class="btn blue" onclick="createRoom()">Criar sala</button>
         <button class="btn green" onclick="joinFromLink()">Entrar na sala</button>
       </div>
-      <a class="tv-link" href="tv.html">📺 TV ao vivo e IPTV</a>
       <div class="online" id="onlineCounter"><span class="dot"></span><span><span id="onlineCount">0</span> pessoas no site agora</span></div>
     </div>
   </main>
@@ -2048,7 +2047,6 @@ setInterval(()=>{
 .topbar{backdrop-filter:blur(14px);background:color-mix(in srgb,var(--surface) 82%,transparent)}
 .video-container{border-radius:16px;overflow:hidden}
 .sheet{border-radius:24px}
-.tv-link{display:block;margin-top:12px;padding:13px;border-radius:999px;text-align:center;font-weight:700;color:var(--ink);border:1px solid var(--line2);text-decoration:none}
 </style>
 <div id="tvSala" style="display:none;position:fixed;inset:0;z-index:5000;background:#0c0e16;flex-direction:column">
 <button class="hc-btn" onclick="tvFechar()" style="margin:8px">✕ Fechar</button><iframe id="tvFrame" title="TV ao vivo" style="flex:1;border:0;width:100%"></iframe></div>
